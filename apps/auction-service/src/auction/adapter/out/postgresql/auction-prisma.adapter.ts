@@ -20,6 +20,7 @@ import AuctionBid from '../../../domain/model/auction-bid';
 import { ErrorCode } from '@app/common/common/const';
 import { AppException } from '@app/common/common/app.exception';
 import { writeAuctionOutbox } from './auction-outbox';
+import { findWaitingSellerDemo } from './waiting-seller-demo.query';
 import { AuctionCommand } from '../../../application/model/auction.command';
 import { AuctionAdminCommand } from '../../../application/model/auction-admin.command';
 import { AuctionAdminBidsCommand } from '../../../application/model/auction-admin-bids.command';
@@ -294,10 +295,16 @@ export class AuctionPrismaAdapter extends AuctionRepositoryPort {
     context: DemoAuctionCreationCommand,
   ): Promise<DemoAuctionWriteResult> => {
     return this.prisma.$transaction(async (tx) => {
-      const [lock] = await tx.$queryRaw<{ locked: boolean }[]>(Prisma.sql`
-        SELECT pg_try_advisory_xact_lock(hashtextextended(${`chalnak:demo:${context.templateUuid}`}, 0)) AS locked
-      `);
-      if (!lock?.locked) return { status: 'skipped-busy' };
+      if (context.mode === 'seller-waiting') {
+        await tx.$executeRaw(
+          Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`chalnak:demo:${context.templateUuid}`},0))`,
+        );
+      } else {
+        const [lock] = await tx.$queryRaw<{ locked: boolean }[]>(Prisma.sql`
+          SELECT pg_try_advisory_xact_lock(hashtextextended(${`chalnak:demo:${context.templateUuid}`}, 0)) AS locked
+        `);
+        if (!lock?.locked) return { status: 'skipped-busy' };
+      }
 
       const [template] = await tx.$queryRaw<
         {
@@ -325,7 +332,25 @@ export class AuctionPrismaAdapter extends AuctionRepositoryPort {
           HttpStatus.CONFLICT,
         );
       }
-      if (context.mode === 'automatic') {
+      if (context.mode === 'seller-waiting') {
+        const reused = await findWaitingSellerDemo(tx, snapshot.sellerUuid, context.templateUuid);
+        if (reused) return { status: 'reused', auctionUuid: reused };
+        const [clock] = await tx.$queryRaw<Array<{ now: Date }>>`SELECT clock_timestamp() AS now`;
+        if (snapshot.startAt <= clock.now)
+          throw new AppException(
+            { message: '대기 데모의 시작 시각을 다시 확인해 주세요.', code: ErrorCode.VALIDATION_ERROR },
+            HttpStatus.CONFLICT,
+          );
+        const recent = await tx.auctions.findFirst({
+          where: {
+            sellerUuid: snapshot.sellerUuid,
+            demoTemplateUuid: context.templateUuid,
+            createdAt: { gt: new Date(clock.now.getTime() - 60000) },
+          },
+          select: { auctionUuid: true },
+        });
+        if (recent) return { status: 'skipped-cooldown' };
+      } else if (context.mode === 'automatic') {
         const active = await tx.auctions.findFirst({
           where: {
             OR: [{ auctionUuid: context.templateUuid }, { demoTemplateUuid: context.templateUuid }],

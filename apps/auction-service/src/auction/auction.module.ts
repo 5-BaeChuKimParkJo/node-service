@@ -41,6 +41,8 @@ import { SellerAuctionController } from './adapter/in/web/seller-auction.control
 import { SellerAuctionService } from './application/service/seller-auction.service';
 import { SellerAuctionPort } from './application/port/out/seller-auction.port';
 import { SellerAuctionPrismaAdapter } from './adapter/out/postgresql/seller-auction-prisma.adapter';
+import { SellerDemoController } from './adapter/in/web/seller-demo.controller';
+import { SellerDemoService } from './application/service/seller-demo.service';
 
 @Module({
   providers: [
@@ -56,6 +58,17 @@ import { SellerAuctionPrismaAdapter } from './adapter/out/postgresql/seller-auct
       inject: [AuctionRepositoryPort, CreateAuctionUseCase, ConfigService],
     },
     AdminHistoryService,
+    {
+      provide: SellerDemoService,
+      useFactory: (repository: AuctionRepositoryPort, creator: CreateAuctionUseCase, config: ConfigService) =>
+        new SellerDemoService(
+          repository,
+          creator,
+          config.get<string>('DEMO_SELLER_MEMBER_UUID', ''),
+          config.get<string>('DEMO_SELLER_TEMPLATE_UUID', ''),
+        ),
+      inject: [AuctionRepositoryPort, CreateAuctionUseCase, ConfigService],
+    },
     SavedAuctionService,
     MySalesService,
     SellerAuctionService,
@@ -73,6 +86,7 @@ import { SellerAuctionPrismaAdapter } from './adapter/out/postgresql/seller-auct
     PopularAuctionsController,
     SavedAuctionsController,
     MySalesController,
+    SellerDemoController,
     SellerAuctionController,
     AuctionController,
     AuctionMediaController,

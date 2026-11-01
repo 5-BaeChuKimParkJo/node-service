@@ -6,7 +6,8 @@ import { AuctionAdminBidsCursor } from '../../model/auction-admin-bids.command';
 
 export type DemoAuctionWriteResult =
   | { status: 'created'; auction: Auction }
-  | { status: 'skipped-active' | 'skipped-busy' };
+  | { status: 'reused'; auctionUuid: string }
+  | { status: 'skipped-active' | 'skipped-busy' | 'skipped-cooldown' };
 
 export type AdminAuctionBidRecord = {
   auctionBidderUuid: string;
