@@ -1,5 +1,7 @@
 import { PrismaService } from 'apps/auction-service/src/prisma/prisma.service';
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { ConflictException, NotFoundException, HttpStatus, Injectable } from '@nestjs/common';
+import { findRelistSource, relistMetadata } from './relist-auction.query';
+import type { RelistAuctionResult } from '../../../application/model/relist-auction.result';
 import { AuctionRepositoryPort, AuctionBidSession } from '../../../application/port/out/auction-repository.port';
 import NewAuction from '../../../domain/model/new-auction';
 import Auction from '../../../domain/model/auction';
@@ -289,6 +291,38 @@ export class AuctionPrismaAdapter extends AuctionRepositoryPort {
   override createAuction = async (auctionForCreateDomain: NewAuction): Promise<Auction> => {
     return this.prisma.$transaction((tx) => this.insertAuction(auctionForCreateDomain, tx));
   };
+
+  override findRelistSource = (memberUuid: string, auctionUuid: string) =>
+    findRelistSource(this.prisma, memberUuid, auctionUuid);
+
+  override createRelistAuction = (
+    memberUuid: string,
+    sourceUuid: string,
+    version: number,
+    auction: NewAuction,
+  ): Promise<RelistAuctionResult> =>
+    this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<Array<{ auctionUuid: string }>>`SELECT "auctionUuid" FROM "Auctions"
+      WHERE "auctionUuid"=${sourceUuid}::uuid AND "sellerUuid"=${memberUuid}::uuid AND "deletedAt" IS NULL FOR UPDATE`;
+      if (!locked.length) throw new NotFoundException();
+      const source = await findRelistSource(tx, memberUuid, sourceUuid);
+      if (!source) throw new NotFoundException();
+      if (source.successorUuid) return { status: 'reused', auctionUuid: source.successorUuid };
+      const snapshot = auction.getSnapshot();
+      const [clock] = await tx.$queryRaw<Array<{ now: Date }>>`SELECT clock_timestamp() AS now`;
+      if (
+        !source.eligible ||
+        source.version !== version ||
+        snapshot.sellerUuid !== memberUuid ||
+        snapshot.startAt.getTime() < clock.now.getTime() + 3600000 ||
+        relistMetadata(source.command) !== relistMetadata(snapshot)
+      )
+        throw new ConflictException('Relisting source changed');
+      const created = await this.insertAuction(auction, tx);
+      const auctionUuid = created.getSnapshot().auctionUuid;
+      await tx.auctionRelist.create({ data: { sourceAuctionUuid: sourceUuid, auctionUuid, sellerUuid: memberUuid } });
+      return { status: 'created', auctionUuid };
+    });
 
   override createDemoAuction = async (
     auction: NewAuction,

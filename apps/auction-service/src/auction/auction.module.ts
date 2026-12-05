@@ -43,6 +43,8 @@ import { SellerAuctionPort } from './application/port/out/seller-auction.port';
 import { SellerAuctionPrismaAdapter } from './adapter/out/postgresql/seller-auction-prisma.adapter';
 import { SellerDemoController } from './adapter/in/web/seller-demo.controller';
 import { SellerDemoService } from './application/service/seller-demo.service';
+import { RelistAuctionService } from './application/service/relist-auction.service';
+import { RelistAuctionController } from './adapter/in/web/relist-auction.controller';
 
 @Module({
   providers: [
@@ -72,6 +74,7 @@ import { SellerDemoService } from './application/service/seller-demo.service';
     SavedAuctionService,
     MySalesService,
     SellerAuctionService,
+    RelistAuctionService,
     { provide: SellerAuctionPort, useClass: SellerAuctionPrismaAdapter },
     { provide: MySalesQueryPort, useClass: MySalesPrismaAdapter },
     { provide: SavedAuctionRepositoryPort, useClass: SavedAuctionPrismaAdapter },
@@ -88,6 +91,7 @@ import { SellerDemoService } from './application/service/seller-demo.service';
     MySalesController,
     SellerDemoController,
     SellerAuctionController,
+    RelistAuctionController,
     AuctionController,
     AuctionMediaController,
     AuctionAdminController,
