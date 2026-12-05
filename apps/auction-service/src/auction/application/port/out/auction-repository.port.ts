@@ -16,6 +16,7 @@ import { AuctionsByIdsAdminCommand } from '../../model/auctions-by-ids-admin.com
 import { AuctionsByIdsCommand } from '../../model/auctions-by-ids.command';
 import { AuctionsCommand } from '../../model/auctions.command';
 import { DemoAuctionCreationCommand } from '../../model/demo-auction-creation.command';
+import type { RelistAuctionSource, RelistAuctionResult } from '../../model/relist-auction.result';
 import {
   AdminAuctionActionArgs,
   AdminAuctionActionRecord,
@@ -46,6 +47,13 @@ export abstract class AuctionRepositoryPort {
   abstract findAuctionsByIds(args: AuctionsByIdsAdminCommand): Promise<AdminAuction[]>;
 
   abstract createAuction: (auctionForCreate: NewAuction) => Promise<Auction>;
+  abstract findRelistSource(memberUuid: string, auctionUuid: string): Promise<RelistAuctionSource | null>;
+  abstract createRelistAuction(
+    memberUuid: string,
+    sourceUuid: string,
+    version: number,
+    auction: NewAuction,
+  ): Promise<RelistAuctionResult>;
   abstract createDemoAuction: (
     auction: NewAuction,
     context: DemoAuctionCreationCommand,

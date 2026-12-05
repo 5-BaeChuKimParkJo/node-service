@@ -61,9 +61,20 @@ model Auctions {
   purchase       AuctionPurchase?
   savedAuctions  SavedAuction[]
   sellerActions AuctionSellerAction[]
+  relistAsSource AuctionRelist? @relation("RelistSource")
+  relistAsTarget AuctionRelist? @relation("RelistTarget")
 
   @@index([demoTemplateUuid, endAt])
   @@index([sellerUuid, createdAt, auctionId])
+}
+
+model AuctionRelist {
+  sourceAuctionUuid String @id @db.Uuid
+  auctionUuid String @unique @db.Uuid
+  sellerUuid String @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  sourceAuction Auctions @relation("RelistSource", fields: [sourceAuctionUuid], references: [auctionUuid])
+  auction Auctions @relation("RelistTarget", fields: [auctionUuid], references: [auctionUuid])
 }
 
 enum AuctionPurchaseStatus {
